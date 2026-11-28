@@ -1,2 +1,6 @@
-add_executable(nce_server src/main.cpp)
+set(NCE_SERVER_SOURCES src/main.cpp)
+if (WIN32)
+    list(APPEND NCE_SERVER_SOURCES ../assets/nce_app.rc)
+endif()
+add_executable(nce_server ${NCE_SERVER_SOURCES})
 target_link_libraries(nce_server PRIVATE engine)

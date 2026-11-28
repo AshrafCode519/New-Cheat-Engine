@@ -13,6 +13,7 @@ namespace nce::hal {
 struct ProcessInfo {
     uint32_t pid{0};
     std::string name;
+    std::string exe_path;
 };
 
 struct ModuleInfo {

@@ -25,6 +25,7 @@
 #include "../debugger/micro_emulator.hpp"
 #include "../debugger/protection_inspector.hpp"
 #include "../debugger/pdb_reader.hpp"
+#include "../debugger/pe_dumper.hpp"
 #include "../hal/injector.hpp"
 #include "../script/lua_engine.hpp"
 #include "../script/plugin_manager.hpp"
@@ -394,6 +395,9 @@ public:
         const std::string& query, size_t max_results = 64) const;
 
     [[nodiscard]] std::string dump_sdk_header(const std::string& filter = "", size_t max_classes = 256) const;
+    [[nodiscard]] std::vector<view::GodotNodeInfo> scan_godot_objects(size_t max_nodes = 128) const;
+    [[nodiscard]] debugger::EmulationResult dry_run_aa_script(const std::string& script_text, std::string& out_report) const;
+    bool dump_pe_module(const std::string& module_name, const std::string& out_path, std::string& out_msg) const;
     [[nodiscard]] bool remote_encrypted() const noexcept;
     [[nodiscard]] std::optional<hal::RemoteDebugState> remote_debug_state() const;
 

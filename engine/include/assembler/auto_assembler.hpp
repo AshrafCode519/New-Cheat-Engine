@@ -47,6 +47,8 @@ public:
 
     AssembleResult enable(const std::string& script);
     AssembleResult disable(const std::string& script, const ScriptEffect& effect);
+    // Dry-runs the [ENABLE] block in an isolated sandbox without allocating or writing target RAM
+    AssembleResult dry_run(const std::string& script);
 
     void set_symbol(const std::string& name, uintptr_t address);
     void clear_symbol(const std::string& name);

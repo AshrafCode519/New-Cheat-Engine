@@ -314,6 +314,8 @@ void learn_noise(int seconds) {
     if (!require_attached()) return;
     scanner::NoiseOptions options;
     options.samples = static_cast<size_t>(std::max(3, seconds * 4));
+    options.max_duration = std::chrono::milliseconds(std::max(3000, seconds * 1250));
+    options.region_filter = hal::FilterFlags::DefaultScanFilter | hal::FilterFlags::PrivateOnly;
 
     std::cout << "[*] Learning noise for " << seconds << " s - leave the target alone ..." << std::flush;
     const auto start = std::chrono::steady_clock::now();

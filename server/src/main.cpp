@@ -16,11 +16,11 @@ void handle_signal(int) {
 }
 
 void print_usage() {
-    std::cout << "nce_server - New Cheat Engine Remote Target Server (NCE2)\n"
+    std::cout << "nce_server - New Cheat Engine Remote Target Server (NCE3)\n"
               << "Usage: nce_server [--host <bind_ip>] [--port <port>] [--token <secret>] [--help]\n"
               << "  --host   Bind address (default: 127.0.0.1)\n"
               << "  --port   TCP port     (default: 27055)\n"
-              << "  --token  Optional shared secret token for client authentication\n";
+              << "  --token  Optional shared secret token (enables SHA256-CTR + HMAC frame encryption)\n";
 }
 
 } // namespace

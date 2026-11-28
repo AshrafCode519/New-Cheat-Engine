@@ -429,6 +429,47 @@ struct LiftState {
             return fmt_comment(lhs + " = " + op + lhs + ";");
         }
 
+        if (mnem == "mul" || mnem == "div" || mnem == "idiv") {
+            const std::string rhs = read_rval(dst_raw, &insn);
+            const std::string rax_v = reg_var("rax");
+            reg_expr.erase(rax_v);
+            if (mnem == "mul") return fmt_comment(rax_v + " = (uint64_t)" + rax_v + " * (uint64_t)" + rhs + ";");
+            return fmt_comment(rax_v + " = " + rax_v + " / " + rhs + ";");
+        }
+        if (mnem == "cdq" || mnem == "cqo" || mnem == "cdqe" || mnem == "cwde") {
+            return {};
+        }
+        if (mnem.rfind("set", 0) == 0 && !dst_raw.empty()) {
+            const std::string cc = condition_from_jcc("j" + mnem.substr(3));
+            const std::string d_var = reg_var(dst_raw);
+            reg_expr.erase(d_var);
+            return fmt_comment(d_var + " = (" + cc + ") ? 1 : 0;");
+        }
+        if ((mnem == "bt" || mnem == "bts" || mnem == "btr" || mnem == "btc") && !src_raw.empty()) {
+            const std::string lhs = read_rval(dst_raw, &insn);
+            const std::string bit = read_rval(src_raw, &insn);
+            last_cmp_lhs = "((" + lhs + " >> (" + bit + ")) & 1)";
+            last_cmp_rhs = "1";
+            last_cmp_is_test = false;
+            if (mnem == "bt") return {};
+            const std::string target = (dst_raw.find('[') != std::string::npos)
+                ? format_mem_expr(dst_raw, insn, false) : reg_var(dst_raw);
+            const char* op = (mnem == "bts") ? "|=" : (mnem == "btr") ? "&= ~" : "^=";
+            return fmt_comment(target + " " + op + "(1ULL << (" + bit + "));");
+        }
+        if ((mnem == "bsf" || mnem == "bsr") && !src_raw.empty()) {
+            const std::string d_var = reg_var(dst_raw);
+            const std::string rhs = read_rval(src_raw, &insn);
+            reg_expr.erase(d_var);
+            return fmt_comment(d_var + " = " + mnem + "(" + rhs + ");");
+        }
+        if ((mnem == "rol" || mnem == "ror") && !src_raw.empty()) {
+            const std::string d_var = reg_var(dst_raw);
+            const std::string rhs = read_rval(src_raw, &insn);
+            reg_expr.erase(d_var);
+            return fmt_comment(d_var + " = std::rot" + std::string(1, mnem.back()) + "(" + d_var + ", " + rhs + ");");
+        }
+
         if (mnem.rfind("cmov", 0) == 0 && !src_raw.empty()) {
             const std::string cc = condition_from_jcc("j" + mnem.substr(4));
             const std::string d_var = reg_var(dst_raw);

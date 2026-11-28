@@ -644,6 +644,108 @@ EmulationResult MicroEmulator::emulate(
                 const int64_t sb = static_cast<int64_t>(b);
                 ok = write_operand(ops[0], static_cast<uint64_t>(sa * sb) & width_mask(w), w);
             }
+        } else if (mnem == "cdqe" || mnem == "cwde" || mnem == "cdq" || mnem == "cqo") {
+            if (mnem == "cdqe") {
+                const int32_t v = static_cast<int32_t>(res.final_regs.rax & 0xFFFFFFFFULL);
+                res.final_regs.rax = static_cast<uint64_t>(static_cast<int64_t>(v));
+            } else if (mnem == "cwde") {
+                const int16_t v = static_cast<int16_t>(res.final_regs.rax & 0xFFFFULL);
+                res.final_regs.rax = static_cast<uint32_t>(static_cast<int32_t>(v));
+            } else if (mnem == "cdq") {
+                const int32_t v = static_cast<int32_t>(res.final_regs.rax & 0xFFFFFFFFULL);
+                res.final_regs.rdx = (v < 0) ? 0xFFFFFFFFULL : 0ULL;
+            } else {
+                const int64_t v = static_cast<int64_t>(res.final_regs.rax);
+                res.final_regs.rdx = (v < 0) ? ~0ULL : 0ULL;
+            }
+        } else if ((mnem == "mul" || mnem == "imul" || mnem == "div" || mnem == "idiv") && ops.size() == 1) {
+            const size_t w = operand_width(ops[0], ptr_sz);
+            uint64_t rhs = 0;
+            size_t rw = w;
+            ok = read_operand(ops[0], w, rhs, rw);
+            if (ok) {
+                const uint64_t mask = width_mask(w);
+                const uint64_t lhs_u = res.final_regs.rax & mask;
+                if (mnem == "mul" || mnem == "imul") {
+                    const uint64_t prod = (lhs_u * (rhs & mask)) & mask;
+                    res.final_regs.rax = (w < 8) ? prod : prod;
+                    res.final_regs.rdx = 0;
+                } else if ((rhs & mask) == 0) {
+                    ok = false;
+                    res.fault_reason = "Integer divide by zero";
+                } else if (mnem == "div") {
+                    const uint64_t q = lhs_u / (rhs & mask);
+                    const uint64_t rem = lhs_u % (rhs & mask);
+                    res.final_regs.rax = (w < 8) ? (q & mask) : q;
+                    res.final_regs.rdx = (w < 8) ? (rem & mask) : rem;
+                } else {
+                    auto sign_ext = [&](uint64_t v) -> int64_t {
+                        if (w == 1) return static_cast<int8_t>(v);
+                        if (w == 2) return static_cast<int16_t>(v);
+                        if (w == 4) return static_cast<int32_t>(v);
+                        return static_cast<int64_t>(v);
+                    };
+                    const int64_t sa = sign_ext(lhs_u);
+                    const int64_t sb = sign_ext(rhs & mask);
+                    if (sb == -1 && sa == INT64_MIN) { ok = false; res.fault_reason = "Signed divide overflow"; }
+                    else {
+                        res.final_regs.rax = static_cast<uint64_t>(sa / sb) & mask;
+                        res.final_regs.rdx = static_cast<uint64_t>(sa % sb) & mask;
+                    }
+                }
+            }
+        } else if ((mnem == "bt" || mnem == "bts" || mnem == "btr" || mnem == "btc") && ops.size() == 2) {
+            const size_t w = operand_width(ops[0], ptr_sz);
+            uint64_t a = 0, bit = 0;
+            size_t aw = w, bw = w;
+            ok = read_operand(ops[0], w, a, aw) && read_operand(ops[1], w, bit, bw);
+            if (ok) {
+                const uint64_t idx = bit & ((w * 8) - 1);
+                const uint64_t bmask = 1ULL << idx;
+                if (a & bmask) res.final_regs.eflags |= kCF; else res.final_regs.eflags &= ~kCF;
+                if (mnem == "bts") ok = write_operand(ops[0], (a | bmask) & width_mask(w), w);
+                else if (mnem == "btr") ok = write_operand(ops[0], (a & ~bmask) & width_mask(w), w);
+                else if (mnem == "btc") ok = write_operand(ops[0], (a ^ bmask) & width_mask(w), w);
+            }
+        } else if ((mnem == "bsf" || mnem == "bsr") && ops.size() == 2) {
+            const size_t w = operand_width(ops[0], ptr_sz);
+            uint64_t src = 0;
+            size_t sw = w;
+            ok = read_operand(ops[1], w, src, sw);
+            if (ok) {
+                src &= width_mask(w);
+                if (src == 0) {
+                    res.final_regs.eflags |= kZF;
+                } else {
+                    res.final_regs.eflags &= ~kZF;
+                    unsigned pos = 0;
+                    if (mnem == "bsf") {
+                        while ((src & (1ULL << pos)) == 0) ++pos;
+                    } else {
+                        pos = static_cast<unsigned>(w * 8 - 1);
+                        while ((src & (1ULL << pos)) == 0) --pos;
+                    }
+                    ok = write_operand(ops[0], pos, w);
+                }
+            }
+        } else if ((mnem == "rol" || mnem == "ror") && ops.size() == 2) {
+            const size_t w = operand_width(ops[0], ptr_sz);
+            uint64_t a = 0, sh = 0;
+            size_t aw = w, sw = 1;
+            ok = read_operand(ops[0], w, a, aw) && read_operand(ops[1], 1, sh, sw);
+            if (ok) {
+                const unsigned bits = static_cast<unsigned>(w * 8);
+                const unsigned c = static_cast<unsigned>(sh) & (bits - 1);
+                const uint64_t m = width_mask(w);
+                a &= m;
+                const uint64_t outv = (c == 0) ? a
+                    : ((mnem == "rol") ? (((a << c) | (a >> (bits - c))) & m)
+                                       : (((a >> c) | (a << (bits - c))) & m));
+                ok = write_operand(ops[0], outv, w);
+            }
+        } else if (mnem.rfind("set", 0) == 0 && ops.size() == 1) {
+            const std::string jequiv = "j" + mnem.substr(3);
+            ok = write_operand(ops[0], check_jcc(jequiv, res.final_regs.eflags) ? 1ULL : 0ULL, 1);
         } else if (mnem.rfind("cmov", 0) == 0 && ops.size() == 2) {
             const std::string jequiv = "j" + mnem.substr(4);
             if (check_jcc(jequiv, res.final_regs.eflags)) {

@@ -156,7 +156,7 @@ std::vector<uint8_t> build_synthetic_msf7_pdb() {
 TEST_CASE("NCE3 encrypted loopback (SHA256-CTR + HMAC) and remote debug/watch state RPCs") {
     hal::RemoteServer srv(
         [] { return std::make_unique<RemoteV3MockProcess>(); },
-        [] { return std::vector<hal::ProcessInfo>{{4242, "mock_v3"}}; }
+        [] { return std::vector<hal::ProcessInfo>{{4242, "mock_v3", ""}}; }
     );
     REQUIRE(srv.start("127.0.0.1", 0, "top-secret-v3"));
     const uint16_t port = srv.bound_port();

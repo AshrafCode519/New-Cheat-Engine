@@ -6,7 +6,7 @@ namespace nce::debugger {
 
 namespace {
 
-std::string read_null_term_string(hal::IProcess& proc, uintptr_t address, size_t max_len = 256) {
+std::string read_null_term_string(const hal::IProcess& proc, uintptr_t address, size_t max_len = 256) {
     std::vector<char> buf(max_len, '\0');
     if (!proc.read_raw(address, buf.data(), max_len - 1)) {
         return "";
@@ -32,7 +32,7 @@ bool PEAnalyzer::is_pe_magic(const hal::IProcess& proc, uintptr_t module_base) {
     return nt_sig == 0x00004550u;
 }
 
-std::optional<PEInfo> PEAnalyzer::analyze(hal::IProcess& proc, uintptr_t module_base) {
+std::optional<PEInfo> PEAnalyzer::analyze(const hal::IProcess& proc, uintptr_t module_base) {
     if (!proc.is_attached() || module_base == 0) {
         return std::nullopt;
     }

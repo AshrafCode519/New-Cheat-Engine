@@ -1354,31 +1354,116 @@ std::string EngineInspector::generate_sdk_header(
 
 std::string EngineInspector::generate_sdk_header_from_unity(
     const UnityMetadataReport& meta,
-    size_t max_classes)
+    size_t max_classes,
+    const std::vector<StructLayout>& live_classes)
 {
+    std::map<std::string, const StructLayout*> live_by_name;
+    for (const auto& lc : live_classes) {
+        if (!lc.class_name.empty()) live_by_name[lc.class_name] = &lc;
+    }
+
     std::vector<SdkClassDef> defs;
     const size_t cap = std::min(meta.types.size(), max_classes);
     defs.reserve(cap);
     for (size_t i = 0; i < cap; ++i) {
         const auto& t = meta.types[i];
+        const std::string full = t.namespaze.empty() ? t.name : (t.namespaze + "." + t.name);
+        auto lit = live_by_name.find(full);
+        if (lit == live_by_name.end()) lit = live_by_name.find(t.name);
+
         SdkClassDef d;
         d.name = t.name;
         d.namespaze = t.namespaze;
-        size_t est_off = 0x10; // past Il2CppObject header on 64-bit
-        for (const auto& uf : t.fields) {
-            StructField sf;
-            sf.offset = est_off;
-            sf.size = 4;
-            sf.type = "int32_t";
-            sf.name = uf.name;
-            sf.note = "Estimated from metadata index";
-            d.fields.push_back(std::move(sf));
-            est_off += 4;
+        if (lit != live_by_name.end() && !lit->second->fields.empty()) {
+            d.fields = lit->second->fields;
+            d.size = lit->second->size;
+        } else {
+            size_t est_off = 0x10; // fallback estimate past Il2CppObject header on 64-bit
+            for (const auto& uf : t.fields) {
+                StructField sf;
+                sf.offset = est_off;
+                sf.size = 4;
+                sf.type = "int32_t";
+                sf.name = uf.name;
+                sf.note = "Estimated from metadata index";
+                d.fields.push_back(std::move(sf));
+                est_off += 4;
+            }
+            d.size = est_off;
         }
-        d.size = est_off;
         defs.push_back(std::move(d));
     }
     return generate_sdk_header(defs, "Unity IL2CPP SDK Dump");
+}
+
+std::vector<StructLayout> EngineInspector::scan_il2cpp_classes_memory(
+    hal::IProcess& proc,
+    const std::string& filter,
+    size_t max_classes,
+    const Il2CppClassOffsets& offsets)
+{
+    std::vector<StructLayout> out;
+    if (!proc.is_attached() || max_classes == 0) return out;
+    const auto regs = proc.query_regions(hal::FilterFlags::DefaultScanFilter);
+    const size_t ptr_sz = (proc.pointer_size() == 4) ? 4 : 8;
+
+    for (const auto& r : regs) {
+        if (!r.is_readable || r.is_executable || r.size < 0x1000 || r.size > 4u * 1024u * 1024u) continue;
+        const size_t cap = std::min<size_t>(r.size, 512u * 1024u);
+        std::vector<uint8_t> buf(cap);
+        if (!proc.read_raw(r.base_address, buf.data(), cap)) continue;
+
+        for (size_t off = 0; off + 0x140 <= cap && out.size() < max_classes; off += ptr_sz) {
+            const uintptr_t candidate = r.base_address + off;
+            uint16_t fc = 0;
+            std::memcpy(&fc, buf.data() + off + offsets.class_field_count_offset, sizeof(fc));
+            if (fc == 0 || fc > 128) continue;
+
+            uintptr_t name_ptr = 0;
+            uintptr_t fields_ptr = 0;
+            std::memcpy(&name_ptr, buf.data() + off + offsets.class_name_ptr_offset, ptr_sz);
+            std::memcpy(&fields_ptr, buf.data() + off + offsets.class_fields_ptr_offset, ptr_sz);
+            if (name_ptr < 0x10000 || fields_ptr < 0x10000) continue;
+
+            auto layout = dissect_il2cpp_class(proc, candidate, 0, offsets);
+            if (layout.class_name.empty() || layout.fields.empty()) continue;
+            if (!filter.empty() && !icontains(layout.class_name, filter)) continue;
+            out.push_back(std::move(layout));
+            off += 0x100;
+        }
+        if (out.size() >= max_classes) break;
+    }
+    return out;
+}
+
+std::vector<GodotNodeInfo> EngineInspector::scan_godot_objects(
+    hal::IProcess& proc,
+    size_t max_nodes)
+{
+    std::vector<GodotNodeInfo> out;
+    if (!proc.is_attached() || max_nodes == 0) return out;
+    const auto mods = proc.get_modules();
+    static const char* const kGodotClasses[] = {
+        "Node2D", "Node3D", "CharacterBody2D", "CharacterBody3D", "RigidBody2D", "RigidBody3D",
+        "Camera2D", "Camera3D", "SceneTree", "CanvasItem", "CollisionShape2D", "CollisionShape3D"
+    };
+
+    for (const auto& m : mods) {
+        if (m.size == 0) continue;
+        const size_t cap = std::min<size_t>(m.size, 2u * 1024u * 1024u);
+        std::vector<uint8_t> buf(cap);
+        if (!proc.read_raw(m.base_address, buf.data(), cap)) continue;
+        for (const char* cname : kGodotClasses) {
+            if (out.size() >= max_nodes) break;
+            const size_t nlen = std::strlen(cname);
+            auto it = std::search(buf.begin(), buf.end(), cname, cname + nlen);
+            if (it != buf.end()) {
+                const size_t off = static_cast<size_t>(it - buf.begin());
+                out.push_back({m.base_address + off, cname, m.name + " runtime descriptor"});
+            }
+        }
+    }
+    return out;
 }
 
 std::string EngineInspector::generate_sdk_cheat_table_xml(

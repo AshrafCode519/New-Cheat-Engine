@@ -1,5 +1,6 @@
 # Build directories
 build/
+dist_installer/
 out/
 cmake-build-*/
 .vs/

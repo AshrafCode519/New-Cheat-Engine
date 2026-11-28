@@ -18,12 +18,13 @@ struct UpdateInfo {
     std::string release_url;
     std::string asset_name;
     std::string asset_url;
+    std::string checksum_url;
     uint64_t asset_size_bytes{0};
     std::string release_notes;
     std::string error;
 };
 
-// Queries GitHub Releases for newer NCE versions, parses semantic versions, and downloads release archives.
+// Queries GitHub Releases for newer NCE versions, parses semantic versions, verifies SHA-256, and stages updates.
 class Updater {
 public:
     [[nodiscard]] static std::array<int, 3> parse_semver(const std::string& raw, bool& out_prerelease);
@@ -50,6 +51,25 @@ public:
         const std::string& https_url,
         const std::string& dest_path,
         std::string& out_error);
+
+    [[nodiscard]] static std::string sha256_file(const std::string& file_path);
+    [[nodiscard]] static bool parse_checksums_txt(
+        const std::string& txt,
+        const std::string& asset_name,
+        std::string& out_hex);
+    [[nodiscard]] static bool verify_file_sha256(
+        const std::string& file_path,
+        const std::string& expected_hex);
+
+    static bool download_and_verify(
+        const UpdateInfo& info,
+        const std::string& dest_path,
+        std::string& out_message);
+
+    static bool extract_to_staging(
+        const std::string& archive_path,
+        const std::string& staging_dir,
+        std::string& out_message);
 
     static bool open_url_in_browser(const std::string& https_url);
 };

@@ -13,6 +13,7 @@ namespace nce::scanner {
 struct NoiseOptions {
     size_t samples{16};                          // ~4 s at the default interval
     std::chrono::milliseconds interval{250};
+    std::chrono::milliseconds max_duration{0};   // 0 = no wall-clock cap; >0 caps total learn time after >=4 samples
     double noisy_share{0.5};                     // changed in at least this share of the comparisons
     double skip_block_share{0.5};                // skip a whole 64 KB block when this share of it is noise
     uint32_t region_filter{hal::FilterFlags::DefaultScanFilter};

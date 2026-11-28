@@ -13,6 +13,7 @@
 
 namespace nce::gui {
 
+ImFont* g_mono_font = nullptr;
 std::vector<int> g_hotkeys_pressed;
 
 #ifdef _WIN32
@@ -130,10 +131,45 @@ void refresh_processes(App& app) {
     app.selected_process = -1;
 }
 
+void invalidate_value_cache(App& app) {
+    app.value_cache.refreshed_at = {};
+    app.value_cache.result_live.clear();
+    app.value_cache.table_live.clear();
+}
+
+void push_primary_button() {
+    ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.14f, 0.42f, 0.78f, 1.00f));
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.19f, 0.50f, 0.90f, 1.00f));
+    ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.11f, 0.35f, 0.68f, 1.00f));
+}
+
+void pop_primary_button() {
+    ImGui::PopStyleColor(3);
+}
+
+void push_danger_button() {
+    ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.68f, 0.19f, 0.22f, 1.00f));
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.80f, 0.24f, 0.27f, 1.00f));
+    ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.55f, 0.14f, 0.17f, 1.00f));
+}
+
+void pop_danger_button() {
+    ImGui::PopStyleColor(3);
+}
+
 void learn_noise(App& app, const std::string& prefix) {
+    app.noise_stop = false;
+    app.noise_learning = true;
     start_job(app, "Learning noise (leave the target alone)", [&app, prefix]() -> ApplyResult {
-        auto noise = app.session.learn_noise();
+        scanner::NoiseOptions opts;
+        opts.samples = 10;
+        opts.interval = std::chrono::milliseconds(200);
+        opts.max_duration = std::chrono::milliseconds(4500);
+        opts.region_filter = hal::FilterFlags::DefaultScanFilter | hal::FilterFlags::PrivateOnly;
+        auto noise = app.session.learn_noise(opts, &app.noise_stop);
         return [&app, noise, prefix]() {
+            app.noise_learning = false;
+            app.noise_stop = false;
             app.session.set_noise(noise);
             app.status = prefix + "Noise: " + app.session.describe_noise() + ".";
         };
@@ -185,7 +221,8 @@ void attach(App& app, const hal::ProcessInfo& info, const std::string& note) {
         }
         if (!report.table_note.empty()) app.status += " " + report.table_note;
         if (!report.scripts_note.empty()) app.status += " " + report.scripts_note;
-        learn_noise(app, app.status + " ");
+        invalidate_value_cache(app);
+        if (app.auto_learn_noise) learn_noise(app, app.status + " ");
     } else {
         app.attached_label.clear();
         app.status = "Could not attach to " + info.name + ". Try running as Administrator.";
@@ -234,6 +271,7 @@ void first_scan(App& app) {
             auto outcome = app.session.scans().first_scan_xor(type, val, key);
             return [&app, outcome]() {
                 if (!outcome.ok) return show(app, outcome);
+                invalidate_value_cache(app);
                 app.status = "XOR scan: " + app.session.scans().describe() +
                              (outcome.message.empty() ? "" : " (" + outcome.message + ")") + ".";
             };
@@ -246,6 +284,7 @@ void first_scan(App& app) {
         auto outcome = app.session.scans().first_scan(type, input, mode);
         return [&app, outcome]() {
             if (!outcome.ok) return show(app, outcome);
+            invalidate_value_cache(app);
             const auto& scans = app.session.scans();
             app.status = scans.state().snapshot
                 ? "Snapshot taken: " + scans.describe() + ". Change the value, then run a next scan."
@@ -261,6 +300,7 @@ void next_scan(App& app) {
         auto outcome = app.session.scans().next_scan(condition, v1, v2, mode);
         return [&app, outcome]() {
             if (!outcome.ok) return show(app, outcome);
+            invalidate_value_cache(app);
             app.status = "Next scan: " + app.session.scans().describe() + " left" +
                          (outcome.message.empty() ? "" : ", " + outcome.message) + ".";
         };
@@ -268,7 +308,10 @@ void next_scan(App& app) {
 }
 
 void undo(App& app) {
-    if (app.session.scans().undo()) app.status = "Back to " + app.session.scans().describe() + ".";
+    if (app.session.scans().undo()) {
+        invalidate_value_cache(app);
+        app.status = "Back to " + app.session.scans().describe() + ".";
+    }
 }
 
 void add_result_to_table(App& app, size_t row) {
@@ -408,16 +451,76 @@ std::filesystem::path workspace_config_path() {
 }
 
 void apply_workspace_theme(const App& app) {
+    set_ui_language(app.workspace_arabic ? UiLanguage::Arabic : UiLanguage::English);
+    ImGuiStyle& s = ImGui::GetStyle();
+    const float sc = std::max(1.0f, app.dpi_scale);
+    s = ImGuiStyle(); // reset before styling so light/dark switches cleanly
     if (app.workspace_dark_theme) {
-        ImGui::StyleColorsDark();
-        ImGuiStyle& s = ImGui::GetStyle();
-        s.FrameRounding = 3.0f;
-        s.GrabRounding = 3.0f;
-        s.Colors[ImGuiCol_Header] = ImVec4(0.18f, 0.36f, 0.56f, 0.85f);
-        s.Colors[ImGuiCol_TabActive] = ImVec4(0.18f, 0.38f, 0.58f, 1.00f);
+        ImGui::StyleColorsDark(&s);
+        ImVec4* c = s.Colors;
+        c[ImGuiCol_Text]                 = ImVec4(0.91f, 0.94f, 0.98f, 1.00f);
+        c[ImGuiCol_TextDisabled]         = ImVec4(0.50f, 0.56f, 0.67f, 1.00f);
+        c[ImGuiCol_WindowBg]             = ImVec4(0.067f, 0.082f, 0.118f, 1.00f);
+        c[ImGuiCol_ChildBg]              = ImVec4(0.086f, 0.106f, 0.149f, 1.00f);
+        c[ImGuiCol_PopupBg]              = ImVec4(0.098f, 0.122f, 0.173f, 0.98f);
+        c[ImGuiCol_Border]               = ImVec4(0.180f, 0.224f, 0.306f, 0.90f);
+        c[ImGuiCol_BorderShadow]         = ImVec4(0.00f, 0.00f, 0.00f, 0.00f);
+        c[ImGuiCol_FrameBg]              = ImVec4(0.118f, 0.149f, 0.212f, 1.00f);
+        c[ImGuiCol_FrameBgHovered]       = ImVec4(0.153f, 0.196f, 0.278f, 1.00f);
+        c[ImGuiCol_FrameBgActive]        = ImVec4(0.180f, 0.235f, 0.337f, 1.00f);
+        c[ImGuiCol_TitleBg]              = ImVec4(0.067f, 0.082f, 0.118f, 1.00f);
+        c[ImGuiCol_TitleBgActive]        = ImVec4(0.094f, 0.122f, 0.180f, 1.00f);
+        c[ImGuiCol_MenuBarBg]            = ImVec4(0.082f, 0.102f, 0.145f, 1.00f);
+        c[ImGuiCol_ScrollbarBg]          = ImVec4(0.067f, 0.082f, 0.118f, 0.60f);
+        c[ImGuiCol_ScrollbarGrab]        = ImVec4(0.220f, 0.275f, 0.376f, 1.00f);
+        c[ImGuiCol_ScrollbarGrabHovered] = ImVec4(0.286f, 0.357f, 0.486f, 1.00f);
+        c[ImGuiCol_ScrollbarGrabActive]  = ImVec4(0.350f, 0.440f, 0.600f, 1.00f);
+        c[ImGuiCol_CheckMark]            = ImVec4(0.220f, 0.741f, 0.973f, 1.00f);
+        c[ImGuiCol_SliderGrab]           = ImVec4(0.220f, 0.741f, 0.973f, 0.90f);
+        c[ImGuiCol_SliderGrabActive]     = ImVec4(0.360f, 0.820f, 1.000f, 1.00f);
+        c[ImGuiCol_Button]               = ImVec4(0.145f, 0.188f, 0.267f, 1.00f);
+        c[ImGuiCol_ButtonHovered]        = ImVec4(0.192f, 0.255f, 0.365f, 1.00f);
+        c[ImGuiCol_ButtonActive]         = ImVec4(0.227f, 0.306f, 0.443f, 1.00f);
+        c[ImGuiCol_Header]               = ImVec4(0.145f, 0.267f, 0.435f, 0.85f);
+        c[ImGuiCol_HeaderHovered]        = ImVec4(0.184f, 0.337f, 0.545f, 0.95f);
+        c[ImGuiCol_HeaderActive]         = ImVec4(0.216f, 0.396f, 0.635f, 1.00f);
+        c[ImGuiCol_Separator]            = ImVec4(0.180f, 0.224f, 0.306f, 0.85f);
+        c[ImGuiCol_Tab]                  = ImVec4(0.102f, 0.129f, 0.188f, 1.00f);
+        c[ImGuiCol_TabHovered]           = ImVec4(0.173f, 0.263f, 0.404f, 1.00f);
+        c[ImGuiCol_TabActive]            = ImVec4(0.165f, 0.322f, 0.541f, 1.00f);
+        c[ImGuiCol_TableHeaderBg]        = ImVec4(0.114f, 0.145f, 0.204f, 1.00f);
+        c[ImGuiCol_TableBorderStrong]    = ImVec4(0.180f, 0.224f, 0.306f, 1.00f);
+        c[ImGuiCol_TableBorderLight]     = ImVec4(0.137f, 0.173f, 0.239f, 0.85f);
+        c[ImGuiCol_TableRowBg]           = ImVec4(0.082f, 0.102f, 0.145f, 1.00f);
+        c[ImGuiCol_TableRowBgAlt]        = ImVec4(0.098f, 0.122f, 0.173f, 1.00f);
+        c[ImGuiCol_TextSelectedBg]       = ImVec4(0.180f, 0.420f, 0.720f, 0.55f);
     } else {
-        ImGui::StyleColorsLight();
+        ImGui::StyleColorsLight(&s);
+        ImVec4* c = s.Colors;
+        c[ImGuiCol_WindowBg]      = ImVec4(0.953f, 0.961f, 0.976f, 1.00f);
+        c[ImGuiCol_ChildBg]       = ImVec4(0.980f, 0.984f, 0.992f, 1.00f);
+        c[ImGuiCol_FrameBg]       = ImVec4(0.910f, 0.925f, 0.953f, 1.00f);
+        c[ImGuiCol_FrameBgHovered]= ImVec4(0.860f, 0.885f, 0.930f, 1.00f);
+        c[ImGuiCol_Border]        = ImVec4(0.780f, 0.812f, 0.867f, 1.00f);
+        c[ImGuiCol_TabActive]     = ImVec4(0.220f, 0.520f, 0.880f, 0.35f);
     }
+    s.WindowPadding    = ImVec2(12.0f, 10.0f);
+    s.FramePadding     = ImVec2(9.0f, 5.0f);
+    s.CellPadding      = ImVec2(8.0f, 5.0f);
+    s.ItemSpacing      = ImVec2(8.0f, 6.0f);
+    s.ItemInnerSpacing = ImVec2(6.0f, 4.0f);
+    s.ScrollbarSize    = 13.0f;
+    s.WindowRounding   = 6.0f;
+    s.ChildRounding    = 6.0f;
+    s.FrameRounding    = 5.0f;
+    s.PopupRounding    = 6.0f;
+    s.ScrollbarRounding= 8.0f;
+    s.GrabRounding     = 5.0f;
+    s.TabRounding      = 5.0f;
+    s.FrameBorderSize  = 1.0f;
+    s.ChildBorderSize  = 1.0f;
+    s.PopupBorderSize  = 1.0f;
+    s.ScaleAllSizes(sc);
     ImGui::GetIO().FontGlobalScale = std::clamp(app.workspace_font_scale, 0.8f, 1.6f);
 }
 
@@ -428,11 +531,15 @@ void load_workspace_config(App& app) {
         nlohmann::json j;
         in >> j;
         if (j.contains("dark_theme")) app.workspace_dark_theme = j["dark_theme"].get<bool>();
+        if (j.contains("language") && j["language"].is_string()) {
+            app.workspace_arabic = (j["language"].get<std::string>() != "en");
+        }
         if (j.contains("font_scale")) app.workspace_font_scale = std::clamp(j["font_scale"].get<float>(), 0.8f, 1.6f);
         if (j.contains("table_path")) app.table_path = j["table_path"].get<std::string>();
         if (j.contains("remote_host")) app.remote_host = j["remote_host"].get<std::string>();
         if (j.contains("remote_port")) app.remote_port = j["remote_port"].get<int>();
         if (j.contains("auto_reattach")) app.auto_reattach = j["auto_reattach"].get<bool>();
+        if (j.contains("auto_learn_noise")) app.auto_learn_noise = j["auto_learn_noise"].get<bool>();
         if (j.contains("unity_meta_path")) app.unity_meta_path = j["unity_meta_path"].get<std::string>();
         if (j.contains("ptr_map_path")) app.ptr_map_path = j["ptr_map_path"].get<std::string>();
     } catch (...) {
@@ -445,11 +552,13 @@ void save_workspace_config(const App& app) {
     std::filesystem::create_directories(p.parent_path(), ec);
     nlohmann::json j = {
         {"dark_theme", app.workspace_dark_theme},
+        {"language", app.workspace_arabic ? "ar" : "en"},
         {"font_scale", app.workspace_font_scale},
         {"table_path", app.table_path},
         {"remote_host", app.remote_host},
         {"remote_port", app.remote_port},
         {"auto_reattach", app.auto_reattach},
+        {"auto_learn_noise", app.auto_learn_noise},
         {"unity_meta_path", app.unity_meta_path},
         {"ptr_map_path", app.ptr_map_path},
     };

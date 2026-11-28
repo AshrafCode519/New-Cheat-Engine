@@ -162,6 +162,8 @@ struct AutoAssembler::Assembly {
     std::map<std::string, std::string> defines;
     uintptr_t address{0};
     bool have_address{false};
+    bool dry_run{false};
+    uintptr_t dry_alloc_cursor{0x7FF000001000ULL};
 };
 
 AutoAssembler::AutoAssembler(std::shared_ptr<hal::IProcess> process)
@@ -392,11 +394,15 @@ bool AutoAssembler::emit_pass(Assembly& a, ScriptEffect& effect, std::string& er
                     error = "readmem: cannot read source memory";
                     return false;
                 }
-                std::vector<uint8_t> original(bytes.size());
-                if (!m_process->read_raw(a.address, original.data(), bytes.size()) ||
-                    !m_process->write_raw(a.address, bytes.data(), bytes.size())) {
-                    error = "readmem: cannot patch target at " + utils::format_address(a.address);
-                    return false;
+                std::vector<uint8_t> original(bytes.size(), 0);
+                if (!a.dry_run) {
+                    if (!m_process->read_raw(a.address, original.data(), bytes.size()) ||
+                        !m_process->write_raw(a.address, bytes.data(), bytes.size())) {
+                        error = "readmem: cannot patch target at " + utils::format_address(a.address);
+                        return false;
+                    }
+                } else {
+                    (void)m_process->read_raw(a.address, original.data(), bytes.size());
                 }
                 effect.patches.push_back({a.address, std::move(original), std::move(bytes)});
                 a.address += static_cast<size_t>(*sz);
@@ -491,14 +497,18 @@ bool AutoAssembler::emit_pass(Assembly& a, ScriptEffect& effect, std::string& er
             bytes = encoded->bytes;
         }
 
-        std::vector<uint8_t> original(bytes.size());
-        if (!m_process->read_raw(a.address, original.data(), bytes.size())) {
-            error = "can't read the bytes at " + utils::format_address(a.address) + " to patch them";
-            return false;
-        }
-        if (!m_process->write_raw(a.address, bytes.data(), bytes.size())) {
-            error = "can't write to " + utils::format_address(a.address) + " (no write access?)";
-            return false;
+        std::vector<uint8_t> original(bytes.size(), 0);
+        if (!a.dry_run) {
+            if (!m_process->read_raw(a.address, original.data(), bytes.size())) {
+                error = "can't read the bytes at " + utils::format_address(a.address) + " to patch them";
+                return false;
+            }
+            if (!m_process->write_raw(a.address, bytes.data(), bytes.size())) {
+                error = "can't write to " + utils::format_address(a.address) + " (no write access?)";
+                return false;
+            }
+        } else {
+            (void)m_process->read_raw(a.address, original.data(), bytes.size());
         }
         if (!effect.patches.empty()) {
             auto& last = effect.patches.back();
@@ -540,8 +550,14 @@ bool AutoAssembler::apply_directive(Assembly& a, const std::string& line, bool f
                 if (auto n = resolve(args[2])) near = *n;
                 else if (auto it = a.labels.find(args[2]); it != a.labels.end()) near = it->second;
             }
-            const uintptr_t cave = m_process->allocate_memory(static_cast<size_t>(*size), 0x40 /* RWX */, near);
-            if (cave == 0) { error = "alloc: the target refused " + args[1] + " bytes"; return true; }
+            uintptr_t cave = 0;
+            if (a.dry_run) {
+                cave = a.dry_alloc_cursor;
+                a.dry_alloc_cursor += (static_cast<size_t>(*size) + 0xFFFu) & ~size_t{0xFFFu};
+            } else {
+                cave = m_process->allocate_memory(static_cast<size_t>(*size), 0x40 /* RWX */, near);
+                if (cave == 0) { error = "alloc: the target refused " + args[1] + " bytes"; return true; }
+            }
             a.labels[args[0]] = cave;
             a.cave_sizes[args[0]] = static_cast<size_t>(*size);
         }
@@ -558,11 +574,17 @@ bool AutoAssembler::apply_directive(Assembly& a, const std::string& line, bool f
                 if (!size || *size <= 0) { error = "globalalloc: invalid size '" + args[1] + "'"; return true; }
                 uintptr_t near = 0;
                 if (args.size() >= 3) { if (auto n = resolve(args[2])) near = *n; }
-                const uintptr_t cave = m_process->allocate_memory(static_cast<size_t>(*size), 0x40, near);
-                if (cave == 0) { error = "globalalloc: allocation failed for " + args[0]; return true; }
+                uintptr_t cave = 0;
+                if (a.dry_run) {
+                    cave = a.dry_alloc_cursor;
+                    a.dry_alloc_cursor += (static_cast<size_t>(*size) + 0xFFFu) & ~size_t{0xFFFu};
+                } else {
+                    cave = m_process->allocate_memory(static_cast<size_t>(*size), 0x40, near);
+                    if (cave == 0) { error = "globalalloc: allocation failed for " + args[0]; return true; }
+                    m_symbols[args[0]] = cave;
+                    m_global_allocs[args[0]] = {cave, static_cast<size_t>(*size)};
+                }
                 a.labels[args[0]] = cave;
-                m_symbols[args[0]] = cave;
-                m_global_allocs[args[0]] = {cave, static_cast<size_t>(*size)};
             }
         }
         return true;
@@ -716,6 +738,7 @@ bool AutoAssembler::run(const std::string& body, ScriptEffect& effect, std::stri
 
     Assembly a;
     a.lines = parsed.asm_lines;
+    a.dry_run = !committing;
     if (a.lines.empty()) return true;
 
     if (!first_pass(a, error)) return false;
@@ -724,13 +747,16 @@ bool AutoAssembler::run(const std::string& body, ScriptEffect& effect, std::stri
         effect.allocations.push_back({a.labels[name], size});
     }
 
-    if (committing) {
-        if (!emit_pass(a, effect, error)) {
+    if (!emit_pass(a, effect, error)) {
+        if (committing) {
             for (const auto& p : effect.patches) m_process->write_raw(p.address, p.original.data(), p.original.size());
             for (const auto& c : effect.allocations) m_process->free_memory(c.address, c.size);
-            effect = {};
-            return false;
         }
+        effect = {};
+        return false;
+    }
+
+    if (committing) {
         for (const std::string& line : a.lines) {
             const std::string low = lower(line);
             if (low.rfind("registersymbol(", 0) == 0) {
@@ -762,6 +788,23 @@ AssembleResult AutoAssembler::enable(const std::string& script) {
     std::ostringstream note;
     note << "Script on: " << result.effect.patches.size() << " patch(es)";
     if (!result.effect.allocations.empty()) note << ", " << result.effect.allocations.size() << " cave(s)";
+    result.message = note.str();
+    return result;
+}
+
+AssembleResult AutoAssembler::dry_run(const std::string& script) {
+    AssembleResult result;
+    if (!m_process->is_attached()) { result.message = "Attach to the game first."; return result; }
+    const Sections s = split_sections(script);
+    std::string error;
+    if (!run(s.enable, result.effect, error, /*committing=*/false)) {
+        result.message = error;
+        return result;
+    }
+    result.ok = true;
+    std::ostringstream note;
+    note << "Dry-run verified: " << result.effect.patches.size() << " simulated patch(es), "
+         << result.effect.allocations.size() << " virtual cave(s)";
     result.message = note.str();
     return result;
 }

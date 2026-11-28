@@ -9,14 +9,14 @@ void draw_memory(App& app) {
     const bool entered = ImGui::InputTextWithHint("##memory_address", "0x...", &app.memory_input,
                                                   ImGuiInputTextFlags_EnterReturnsTrue);
     ImGui::SameLine();
-    if (ImGui::Button("Go") || entered) {
+    if (ImGui::Button(tr("Go###mem_go")) || entered) {
         const uintptr_t address = utils::parse_address(app.memory_input);
         if (address) open_memory(app, address);
         else app.status = "Enter the address to look at.";
     }
     ImGui::SameLine();
     ImGui::BeginDisabled(app.memory_back.empty());
-    if (ImGui::Button("< Back")) {
+    if (ImGui::Button(tr("< Back###mem_back"))) {
         const uintptr_t previous = app.memory_back.back();
         app.memory_back.pop_back();
         if (!app.memory.empty()) app.memory_forward.push_back(app.memory.address());
@@ -25,7 +25,7 @@ void draw_memory(App& app) {
     ImGui::EndDisabled();
     ImGui::SameLine();
     ImGui::BeginDisabled(app.memory_forward.empty());
-    if (ImGui::Button("Forward >")) {
+    if (ImGui::Button(tr("Forward >###mem_fwd"))) {
         const uintptr_t next_addr = app.memory_forward.back();
         app.memory_forward.pop_back();
         if (!app.memory.empty()) app.memory_back.push_back(app.memory.address());
@@ -34,12 +34,12 @@ void draw_memory(App& app) {
     ImGui::EndDisabled();
     ImGui::EndDisabled();
     ImGui::SameLine();
-    ImGui::TextDisabled("yellow: changed, grey: noise | Click row or [*] to inspect");
+    ImGui::TextDisabled("%s", tr("yellow: changed, grey: noise | Click row or [*] to inspect"));
 
     if (memory.empty()) {
-        ImGui::TextWrapped("Click a result's address, a smart track candidate, or View in the cheat table to see the "
-                           "memory around it. Values of the same object (max health, ammo, position) usually sit "
-                           "right next to the one you found.");
+        ImGui::TextWrapped("%s", tr("Click a result's address, a smart track candidate, or View in the cheat table to see the "
+                                    "memory around it. Values of the same object (max health, ammo, position) usually sit "
+                                    "right next to the one you found."));
         return;
     }
 
@@ -66,11 +66,11 @@ void draw_memory(App& app) {
                                   ImGuiTableFlags_BordersV;
     if (ImGui::BeginTable("memory", 6, flags, ImVec2(0, 0))) {
         ImGui::TableSetupScrollFreeze(0, 1);
-        ImGui::TableSetupColumn("Offset", ImGuiTableColumnFlags_WidthFixed, em(4));
-        ImGui::TableSetupColumn("Address", ImGuiTableColumnFlags_WidthFixed, em(10.5f));
-        ImGui::TableSetupColumn("Bytes", ImGuiTableColumnFlags_WidthFixed, em(7));
-        ImGui::TableSetupColumn("Type", ImGuiTableColumnFlags_WidthFixed, em(2.4f));
-        ImGui::TableSetupColumn("Value");
+        ImGui::TableSetupColumn(tr("Offset"), ImGuiTableColumnFlags_WidthFixed, em(4));
+        ImGui::TableSetupColumn(tr("Address"), ImGuiTableColumnFlags_WidthFixed, em(10.5f));
+        ImGui::TableSetupColumn(tr("Bytes"), ImGuiTableColumnFlags_WidthFixed, em(7));
+        ImGui::TableSetupColumn(tr("Type"), ImGuiTableColumnFlags_WidthFixed, em(2.4f));
+        ImGui::TableSetupColumn(tr("Value"));
         ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed, em(4.4f));
         ImGui::TableHeadersRow();
 
@@ -163,7 +163,7 @@ void draw_memory(App& app) {
     }
 
     if (!read_ok) {
-        ImGui::TextDisabled("(Unable to read memory)");
+        ImGui::TextDisabled("%s", tr("(Unable to read memory)"));
     } else {
         const int8_t i8 = *reinterpret_cast<const int8_t*>(raw_buf);
         const uint8_t u8 = *reinterpret_cast<const uint8_t*>(raw_buf);
@@ -177,8 +177,8 @@ void draw_memory(App& app) {
         const double f64 = *reinterpret_cast<const double*>(raw_buf);
 
         if (ImGui::BeginTable("inspector_table", 2, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV)) {
-            ImGui::TableSetupColumn("Type", ImGuiTableColumnFlags_WidthFixed, em(4.5f));
-            ImGui::TableSetupColumn("Value", ImGuiTableColumnFlags_WidthStretch);
+            ImGui::TableSetupColumn(tr("Type"), ImGuiTableColumnFlags_WidthFixed, em(4.5f));
+            ImGui::TableSetupColumn(tr("Value"), ImGuiTableColumnFlags_WidthStretch);
 
             auto show_row = [](const char* t, const std::string& v) {
                 ImGui::TableNextRow();
@@ -227,7 +227,7 @@ void draw_memory(App& app) {
             ImGui::TextUnformatted(pbuf);
             if (ptr_val != 0) {
                 ImGui::SameLine();
-                if (ImGui::SmallButton("Jump")) {
+                if (ImGui::SmallButton(tr("Jump###mem_jump"))) {
                     open_memory(app, ptr_val);
                 }
             }
@@ -246,7 +246,7 @@ void draw_memory(App& app) {
 
     ImGui::Spacing();
     ImGui::Separator();
-    ImGui::TextColored(ImVec4(0.4f, 0.9f, 0.5f, 1.0f), "Modify Memory");
+    ImGui::TextColored(ImVec4(0.4f, 0.9f, 0.5f, 1.0f), "%s", tr("Modify Memory"));
 
     static const char* const kEditTypes[] = {
         "Int32", "Float", "Int64", "Int16", "Int8", "Double", "Hex Bytes",
@@ -256,9 +256,9 @@ void draw_memory(App& app) {
     ImGui::Combo("##edit_type", &app.inspector_type_idx, kEditTypes, IM_ARRAYSIZE(kEditTypes));
     ImGui::SameLine();
     ImGui::SetNextItemWidth(-em(0.2f));
-    ImGui::InputTextWithHint("##edit_val", "Value / hex...", &app.inspector_write_buf);
+    ImGui::InputTextWithHint("##edit_val", tr("Value / hex..."), &app.inspector_write_buf);
 
-    if (ImGui::Button("Write") && is_attached(app) && sel_addr != 0) {
+    if (ImGui::Button(tr("Write###mem_write")) && is_attached(app) && sel_addr != 0) {
         try {
             bool ok = false;
             switch (app.inspector_type_idx) {
@@ -344,7 +344,7 @@ void draw_memory(App& app) {
     }
 
     ImGui::SameLine();
-    if (ImGui::Button("+ Table") && sel_addr != 0) {
+    if (ImGui::Button(tr("+ Table###mem_add_tbl")) && sel_addr != 0) {
         scanner::DataType dt = scanner::DataType::Int32;
         switch (app.inspector_type_idx) {
             case 0: dt = scanner::DataType::Int32; break;
@@ -423,16 +423,16 @@ void draw_hotkeys(App& app) {
         }
     });
     if (names.empty()) {
-        ImGui::TextWrapped("Add values to the cheat table first, then give them keys that work while the game is in "
-                           "front: freeze and unfreeze, set a value, or add to it.");
+        ImGui::TextWrapped("%s", tr("Add values to the cheat table first, then give them keys that work while the game is in "
+                                    "front: freeze and unfreeze, set a value, or add to it."));
         return;
     }
     app.hotkey_row = std::clamp(app.hotkey_row, 0, static_cast<int>(names.size()) - 1);
 
     ImGui::SetNextItemWidth(em(8));
-    if (ImGui::BeginCombo("##hotkey_entry", names[app.hotkey_row].c_str())) {
+    if (ImGui::BeginCombo("##hotkey_entry", shape_ui_text(names[app.hotkey_row]).c_str())) {
         for (int i = 0; i < static_cast<int>(names.size()); ++i) {
-            if (ImGui::Selectable(names[i].c_str(), i == app.hotkey_row)) app.hotkey_row = i;
+            if (ImGui::Selectable(shape_ui_text(names[i]).c_str(), i == app.hotkey_row)) app.hotkey_row = i;
         }
         ImGui::EndCombo();
     }
@@ -440,8 +440,8 @@ void draw_hotkeys(App& app) {
     ImGui::SetNextItemWidth(em(7));
     ImGui::InputTextWithHint("##hotkey_keys", "F1, Ctrl+F2", &app.hotkey_keys);
     ImGui::SameLine();
-    if (ImGui::Button(app.hotkey_recording ? "Press a key..." : "Record")) app.hotkey_recording = !app.hotkey_recording;
-    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Click, then press the key (with Ctrl / Alt / Shift if you like). Esc cancels.");
+    if (ImGui::Button(tr(app.hotkey_recording ? "Press a key...###hk_rec" : "Record###hk_rec"))) app.hotkey_recording = !app.hotkey_recording;
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tr("Click, then press the key (with Ctrl / Alt / Shift if you like). Esc cancels."));
     if (app.hotkey_recording) {
         if (ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
             app.hotkey_recording = false;
@@ -452,29 +452,30 @@ void draw_hotkeys(App& app) {
     }
     ImGui::SameLine();
     ImGui::SetNextItemWidth(em(6.5f));
-    ImGui::Combo("##hotkey_action", &app.hotkey_action, kHotkeyActions, IM_ARRAYSIZE(kHotkeyActions));
+    const char* hk_actions[] = {tr(kHotkeyActions[0]), tr(kHotkeyActions[1]), tr(kHotkeyActions[2])};
+    ImGui::Combo("##hotkey_action", &app.hotkey_action, hk_actions, IM_ARRAYSIZE(hk_actions));
     if (app.hotkey_action != 0) {
         ImGui::SameLine();
         ImGui::SetNextItemWidth(em(5));
-        ImGui::InputTextWithHint("##hotkey_value", app.hotkey_action == 1 ? "value" : "100 / -10", &app.hotkey_value);
+        ImGui::InputTextWithHint("##hotkey_value", app.hotkey_action == 1 ? tr("value") : "100 / -10", &app.hotkey_value);
     }
     ImGui::SameLine();
-    if (ImGui::Button("Add##hotkey")) {
+    if (ImGui::Button(tr("Add###hk_add"))) {
         const auto outcome = keeper.add_hotkey(static_cast<size_t>(app.hotkey_row), app.hotkey_keys,
                                                static_cast<table::Hotkey::Action>(app.hotkey_action), app.hotkey_value);
         show(app, outcome);
         app.hotkey_note = outcome.message;
     }
-    if (!app.hotkey_note.empty()) ImGui::TextWrapped("%s", app.hotkey_note.c_str());
-    ImGui::TextDisabled("They work while the game is in front: a high beep means done, a low one failed. Saved with the table.");
+    if (!app.hotkey_note.empty()) ImGui::TextWrapped("%s", tr_dyn(app.hotkey_note).c_str());
+    ImGui::TextDisabled("%s", tr("They work while the game is in front: a high beep means done, a low one failed. Saved with the table."));
 
     const auto taken = keeper.hotkeys_taken();
     const ImGuiTableFlags flags = ImGuiTableFlags_ScrollY | ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersOuter |
                                   ImGuiTableFlags_BordersV;
     if (!ImGui::BeginTable("hotkeys", 3, flags, ImVec2(0, ImGui::GetContentRegionAvail().y))) return;
     ImGui::TableSetupScrollFreeze(0, 1);
-    ImGui::TableSetupColumn("Entry", ImGuiTableColumnFlags_WidthStretch, 1.0f);
-    ImGui::TableSetupColumn("Hotkey", ImGuiTableColumnFlags_WidthStretch, 1.6f);
+    ImGui::TableSetupColumn(tr("Entry"), ImGuiTableColumnFlags_WidthStretch, 1.0f);
+    ImGui::TableSetupColumn(tr("Hotkey"), ImGuiTableColumnFlags_WidthStretch, 1.6f);
     ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed, em(1.8f));
     ImGui::TableHeadersRow();
 
@@ -484,12 +485,12 @@ void draw_hotkeys(App& app) {
         ImGui::TableNextRow();
         ImGui::PushID(static_cast<int>(i));
         ImGui::TableNextColumn();
-        ImGui::TextUnformatted(b.entry.c_str());
+        ImGui::TextUnformatted(shape_ui_text(b.entry).c_str());
         ImGui::TableNextColumn();
         ImGui::TextUnformatted(b.hotkey.to_string().c_str());
         if (std::find(taken.begin(), taken.end(), b.hotkey.keys) != taken.end()) {
             ImGui::SameLine();
-            ImGui::TextColored(ImVec4(1.0f, 0.6f, 0.2f, 1.0f), "another program holds it: it won't fire");
+            ImGui::TextColored(ImVec4(1.0f, 0.6f, 0.2f, 1.0f), "%s", tr("another program holds it: it won't fire"));
         }
         ImGui::TableNextColumn();
         if (ImGui::SmallButton("X")) remove = i;
@@ -503,9 +504,9 @@ void draw_hotkeys(App& app) {
 void draw_scripts(App& app) {
     auto& keeper = app.session.table();
 
-    ImGui::TextWrapped("Auto-Assembler scripts patch the game's own code (an \"infinite health\" hook, for "
-                       "example). Use them with offline / single-player games you run yourself; anti-cheat "
-                       "treats this as cheating.");
+    ImGui::TextWrapped("%s", tr("Auto-Assembler scripts patch the game's own code (an \"infinite health\" hook, for "
+                                "example). Use them with offline / single-player games you run yourself; anti-cheat "
+                                "treats this as cheating."));
     ImGui::Separator();
 
     // The list of saved scripts
@@ -518,8 +519,8 @@ void draw_scripts(App& app) {
     if (!rows.empty()) {
         const ImGuiTableFlags flags = ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersOuter | ImGuiTableFlags_BordersV;
         if (ImGui::BeginTable("scripts", 3, flags, ImVec2(0, em(8)))) {
-            ImGui::TableSetupColumn("On", ImGuiTableColumnFlags_WidthFixed, em(2.5f));
-            ImGui::TableSetupColumn("Name", ImGuiTableColumnFlags_WidthStretch, 1.0f);
+            ImGui::TableSetupColumn(tr("On"), ImGuiTableColumnFlags_WidthFixed, em(2.5f));
+            ImGui::TableSetupColumn(tr("Name"), ImGuiTableColumnFlags_WidthStretch, 1.0f);
             ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed, em(8));
             ImGui::TableHeadersRow();
             std::optional<size_t> remove;
@@ -533,9 +534,9 @@ void draw_scripts(App& app) {
                 if (ImGui::Checkbox("##on", &on)) toggle = {r.index, on};
                 ImGui::TableNextColumn();
                 ImGui::AlignTextToFramePadding();
-                ImGui::TextUnformatted(r.name.c_str());
+                ImGui::TextUnformatted(shape_ui_text(r.name).c_str());
                 ImGui::TableNextColumn();
-                if (ImGui::SmallButton("Edit")) edit = r.index;
+                if (ImGui::SmallButton(tr("Edit###scr_edit"))) edit = r.index;
                 ImGui::SameLine();
                 if (ImGui::SmallButton("X")) remove = r.index;
                 ImGui::PopID();
@@ -553,15 +554,15 @@ void draw_scripts(App& app) {
             if (remove) show(app, keeper.remove_script(*remove));
         }
     } else {
-        ImGui::TextDisabled("No scripts yet. Write one below, with [ENABLE] and [DISABLE] sections.");
+        ImGui::TextDisabled("%s", tr("No scripts yet. Write one below, with [ENABLE] and [DISABLE] sections."));
     }
 
     ImGui::Separator();
     ImGui::SetNextItemWidth(em(13));
-    ImGui::InputTextWithHint("##script_name", "script name", &app.script_name);
+    ImGui::InputTextWithHint("##script_name", tr("script name"), &app.script_name);
     ImGui::SameLine();
     const bool editing = app.editing_script >= 0;
-    if (ImGui::Button(editing ? "Save changes" : "Add script")) {
+    if (ImGui::Button(tr(editing ? "Save changes###scr_save" : "Add script###scr_save"))) {
         if (app.script_name.empty()) {
             app.script_note = "Give the script a name.";
         } else if (editing) {
@@ -580,7 +581,7 @@ void draw_scripts(App& app) {
     }
     if (editing) {
         ImGui::SameLine();
-        if (ImGui::Button("New")) {
+        if (ImGui::Button(tr("New###scr_new"))) {
             app.editing_script = -1;
             app.script_name.clear();
             app.script_body = "[ENABLE]\n\n[DISABLE]\n";
@@ -588,9 +589,9 @@ void draw_scripts(App& app) {
         }
     }
     ImGui::SameLine();
-    if (ImGui::Button("Templates...")) ImGui::OpenPopup("script_templates_popup");
+    if (ImGui::Button(tr("Templates...###scr_tpls"))) ImGui::OpenPopup("script_templates_popup");
     if (ImGui::BeginPopup("script_templates_popup")) {
-        if (ImGui::MenuItem("AOB Hook Injection Template")) {
+        if (ImGui::MenuItem(tr("AOB Hook Injection Template"))) {
             app.script_name = "AOB_Hook";
             app.script_body =
                 "[ENABLE]\n"
@@ -619,7 +620,7 @@ void draw_scripts(App& app) {
                 "dealloc(newmem)\n";
             app.script_note = "Loaded AOB Hook template into editor.";
         }
-        if (ImGui::MenuItem("Code Cave / Alloc Variable Template")) {
+        if (ImGui::MenuItem(tr("Code Cave / Alloc Variable Template"))) {
             app.script_name = "Alloc_Variable";
             app.script_body =
                 "[ENABLE]\n"
@@ -632,7 +633,7 @@ void draw_scripts(App& app) {
                 "unregistersymbol(myvar)\n";
             app.script_note = "Loaded Alloc template into editor.";
         }
-        if (ImGui::MenuItem("NOP Instruction Patch Template")) {
+        if (ImGui::MenuItem(tr("NOP Instruction Patch Template"))) {
             app.script_name = "NOP_Patch";
             app.script_body =
                 "[ENABLE]\n"
@@ -646,7 +647,7 @@ void draw_scripts(App& app) {
                 "  db 90 90\n";
             app.script_note = "Loaded NOP Patch template into editor.";
         }
-        if (ImGui::MenuItem("Hybrid {$lua} + AutoAssembler Template")) {
+        if (ImGui::MenuItem(tr("Hybrid {$lua} + AutoAssembler Template"))) {
             app.script_name = "Lua_Hybrid";
             app.script_body =
                 "[ENABLE]\n"
@@ -665,21 +666,21 @@ void draw_scripts(App& app) {
         }
         ImGui::EndPopup();
     }
-    if (!app.script_note.empty()) ImGui::TextWrapped("%s", app.script_note.c_str());
+    if (!app.script_note.empty()) ImGui::TextWrapped("%s", tr_dyn(app.script_note).c_str());
 
-    if (ImGui::CollapsingHeader("Hook Engine (Live Code Caves & Detours)")) {
+    if (ImGui::CollapsingHeader(tr("Hook Engine (Live Code Caves & Detours)###scr_hooks"))) {
         const bool att = is_attached(app);
         ImGui::BeginDisabled(!att);
-        ImGui::Checkbox("Detour Jump (Target -> Dest)##hook_mode", &app.hook_detour_mode);
+        ImGui::Checkbox(tr("Detour Jump (Target -> Dest)###hook_mode"), &app.hook_detour_mode);
         ImGui::SetNextItemWidth(em(12));
-        ImGui::InputTextWithHint("##hook_target", "Target address (0x...)", &app.hook_target_input);
+        ImGui::InputTextWithHint("##hook_target", tr("Target address (0x...)"), &app.hook_target_input);
         ImGui::SameLine();
         ImGui::SetNextItemWidth(em(16));
         ImGui::InputTextWithHint("##hook_arg2",
-                                 app.hook_detour_mode ? "Destination address (0x...)" : "Payload hex bytes (e.g. 90 90)",
+                                 tr(app.hook_detour_mode ? "Destination address (0x...)" : "Payload hex bytes (e.g. 90 90)"),
                                  &app.hook_payload_or_dest);
         ImGui::SameLine();
-        if (ImGui::Button("Install Hook")) {
+        if (ImGui::Button(tr("Install Hook###hook_install"))) {
             const uintptr_t target = utils::parse_address(app.hook_target_input);
             if (target == 0) {
                 app.hook_note = "Invalid target address.";
@@ -724,20 +725,20 @@ void draw_scripts(App& app) {
             }
         }
         ImGui::SameLine();
-        if (ImGui::Button("Unhook All")) {
+        if (ImGui::Button(tr("Unhook All###hook_unhook"))) {
             app.session.unhook_all();
             app.hook_note = "Removed all active HookEngine hooks.";
         }
         ImGui::EndDisabled();
-        if (!app.hook_note.empty()) ImGui::TextWrapped("%s", app.hook_note.c_str());
+        if (!app.hook_note.empty()) ImGui::TextWrapped("%s", tr_dyn(app.hook_note).c_str());
 
         const auto hooks = app.session.active_hooks();
         if (!hooks.empty() && ImGui::BeginTable("##active_hooks", 5, ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp)) {
-            ImGui::TableSetupColumn("Target", ImGuiTableColumnFlags_WidthFixed, em(10));
-            ImGui::TableSetupColumn("Cave / Dest", ImGuiTableColumnFlags_WidthFixed, em(10));
-            ImGui::TableSetupColumn("Trampoline", ImGuiTableColumnFlags_WidthFixed, em(10));
-            ImGui::TableSetupColumn("Stolen", ImGuiTableColumnFlags_WidthFixed, em(4));
-            ImGui::TableSetupColumn("Actions");
+            ImGui::TableSetupColumn(tr("Target"), ImGuiTableColumnFlags_WidthFixed, em(10));
+            ImGui::TableSetupColumn(tr("Cave / Dest"), ImGuiTableColumnFlags_WidthFixed, em(10));
+            ImGui::TableSetupColumn(tr("Trampoline"), ImGuiTableColumnFlags_WidthFixed, em(10));
+            ImGui::TableSetupColumn(tr("Stolen"), ImGuiTableColumnFlags_WidthFixed, em(4));
+            ImGui::TableSetupColumn(tr("Actions"));
             ImGui::TableHeadersRow();
             for (const auto& h : hooks) {
                 ImGui::PushID(static_cast<int>(h.target_address & 0x7FFFFFFF));
@@ -747,12 +748,12 @@ void draw_scripts(App& app) {
                 ImGui::TableSetColumnIndex(2); ImGui::TextUnformatted(utils::format_address(h.trampoline_address).c_str());
                 ImGui::TableSetColumnIndex(3); ImGui::Text("%zu", h.stolen_bytes_count);
                 ImGui::TableSetColumnIndex(4);
-                if (ImGui::SmallButton("Disasm")) {
+                if (ImGui::SmallButton(tr("Disasm###hk_dis"))) {
                     app.disasm_input = utils::format_address(h.target_address);
                     app.select_tab = Tab::Disasm;
                 }
                 ImGui::SameLine();
-                if (ImGui::SmallButton("Remove")) {
+                if (ImGui::SmallButton(tr("Remove###hk_rem"))) {
                     app.session.unhook(h.target_address);
                 }
                 ImGui::PopID();
@@ -779,7 +780,7 @@ void draw_dissect(App& app) {
     }
 
     if (!app.dissect_history.empty()) {
-        if (ImGui::Button("< Back")) {
+        if (ImGui::Button(tr("< Back###dis_hist_back"))) {
             uintptr_t prev = app.dissect_history.back();
             app.dissect_history.pop_back();
             app.dissect_input = utils::format_address(prev);
@@ -787,19 +788,19 @@ void draw_dissect(App& app) {
             app.dissect_result = d.dissect(prev, static_cast<size_t>(app.dissect_bytes),
                                            app.session.process().get_modules());
         }
-        if (ImGui::IsItemHovered()) ImGui::SetTooltip("Go back to the parent struct.");
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tr("Go back to the parent struct."));
         ImGui::SameLine();
     }
 
     ImGui::SetNextItemWidth(em(12));
-    ImGui::InputTextWithHint("##dissect_addr", "0x... or a result/entry address", &app.dissect_input);
+    ImGui::InputTextWithHint("##dissect_addr", tr("0x... or a result/entry address"), &app.dissect_input);
     ImGui::SameLine();
     ImGui::SetNextItemWidth(em(4.5f));
-    ImGui::InputInt("bytes", &app.dissect_bytes);
+    ImGui::InputInt(tr("bytes###dis_bytes"), &app.dissect_bytes);
     app.dissect_bytes = std::clamp(app.dissect_bytes, 8, 4096);
     ImGui::SameLine();
     ImGui::BeginDisabled(!is_attached(app) || job_running(app));
-    if (ImGui::Button("Dissect")) {
+    if (ImGui::Button(tr("Dissect###dis_btn"))) {
         const uintptr_t address = utils::parse_address(app.dissect_input);
         if (address == 0) {
             app.dissect_note = "Enter the object's address (e.g. a pointer value from the Memory tab).";
@@ -814,17 +815,17 @@ void draw_dissect(App& app) {
     ImGui::EndDisabled();
 
     ImGui::SameLine();
-    ImGui::Checkbox("Live 60fps", &app.dissect_live_update);
-    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Refresh field values 60 times a second and highlight changes.");
+    ImGui::Checkbox(tr("Live Update###dis_live"), &app.dissect_live_update);
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tr("Periodically refresh field values and highlight changes."));
 
     if (app.dissect_result && !app.dissect_result->fields.empty()) {
         ImGui::SameLine();
-        if (ImGui::Button("Copy C++")) {
+        if (ImGui::Button(tr("Copy C++###dis_cpp"))) {
             ImGui::SetClipboardText(app.dissect_result->to_cpp().c_str());
             app.dissect_note = "Copied the C++ struct to the clipboard.";
         }
         ImGui::SameLine();
-        if (ImGui::Button("Copy JSON")) {
+        if (ImGui::Button(tr("Copy JSON###dis_json"))) {
             auto json_escape = [](const std::string& s) {
                 std::string out;
                 out.reserve(s.size() + 8);
@@ -871,16 +872,22 @@ void draw_dissect(App& app) {
             app.dissect_note = "Copied the struct JSON schema to the clipboard.";
         }
     }
-    if (!app.dissect_note.empty()) ImGui::TextWrapped("%s", app.dissect_note.c_str());
+    if (!app.dissect_note.empty()) ImGui::TextWrapped("%s", tr_dyn(app.dissect_note).c_str());
 
-    if (ImGui::CollapsingHeader("Multi-Struct Side-by-Side Compare (Player vs Enemies)")) {
+    const auto now_d = std::chrono::steady_clock::now();
+    const bool due_dissect = app.dissect_live_update && is_attached(app) && now_d >= app.next_dissect_refresh;
+    if (due_dissect) {
+        app.next_dissect_refresh = now_d + std::chrono::milliseconds(150);
+    }
+
+    if (ImGui::CollapsingHeader(tr("Multi-Struct Side-by-Side Compare (Player vs Enemies)###dis_cmp_hdr"))) {
         ImGui::SetNextItemWidth(em(26));
-        ImGui::InputTextWithHint("##cmp_addrs", "Space/comma addresses (e.g. 0x10000, 0x10200, 0x10400)", &app.dissect_compare_input);
+        ImGui::InputTextWithHint("##cmp_addrs", tr("Space/comma addresses (e.g. 0x10000, 0x10200, 0x10400)"), &app.dissect_compare_input);
         ImGui::SameLine();
-        ImGui::Checkbox("Differences Only", &app.dissect_compare_diff_only);
+        ImGui::Checkbox(tr("Differences Only###dis_diff_only"), &app.dissect_compare_diff_only);
         ImGui::SameLine();
         ImGui::BeginDisabled(!is_attached(app));
-        if (ImGui::Button("Compare Instances")) {
+        if (ImGui::Button(tr("Compare Instances###dis_cmp_btn"))) {
             std::vector<uintptr_t> addrs;
             std::string normalized = app.dissect_compare_input;
             for (char& ch : normalized) if (ch == ',' || ch == ';') ch = ' ';
@@ -901,11 +908,11 @@ void draw_dissect(App& app) {
         }
         if (app.dissect_compare_result) {
             ImGui::SameLine();
-            if (ImGui::Button("Refresh##cmp")) {
+            if (ImGui::Button(tr("Refresh###cmp_ref"))) {
                 app.dissect_compare_result->refresh(app.session.process(), app.session.process().get_modules());
             }
             ImGui::SameLine();
-            if (ImGui::Button("Copy Diff")) {
+            if (ImGui::Button(tr("Copy Diff###cmp_copy"))) {
                 ImGui::SetClipboardText(app.dissect_compare_result->to_report(app.dissect_compare_diff_only).c_str());
                 app.dissect_note = "Copied comparison table to clipboard.";
             }
@@ -914,7 +921,7 @@ void draw_dissect(App& app) {
 
         if (app.dissect_compare_result && !app.dissect_compare_result->rows.empty()) {
             const auto& cmp = *app.dissect_compare_result;
-            if (app.dissect_live_update && is_attached(app)) {
+            if (due_dissect) {
                 app.dissect_compare_result->refresh(app.session.process(), app.session.process().get_modules());
             }
             const int cols = 3 + static_cast<int>(cmp.labels.size());
@@ -922,9 +929,9 @@ void draw_dissect(App& app) {
                                   ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersOuter | ImGuiTableFlags_BordersV | ImGuiTableFlags_ScrollY,
                                   ImVec2(0, em(11)))) {
                 ImGui::TableSetupScrollFreeze(0, 1);
-                ImGui::TableSetupColumn("Offset", ImGuiTableColumnFlags_WidthFixed, em(4.5f));
-                ImGui::TableSetupColumn("Type", ImGuiTableColumnFlags_WidthFixed, em(5));
-                ImGui::TableSetupColumn("Name", ImGuiTableColumnFlags_WidthFixed, em(7));
+                ImGui::TableSetupColumn(tr("Offset"), ImGuiTableColumnFlags_WidthFixed, em(4.5f));
+                ImGui::TableSetupColumn(tr("Type"), ImGuiTableColumnFlags_WidthFixed, em(5));
+                ImGui::TableSetupColumn(tr("Name"), ImGuiTableColumnFlags_WidthFixed, em(7));
                 for (const auto& lbl : cmp.labels) ImGui::TableSetupColumn(lbl.c_str());
                 ImGui::TableHeadersRow();
 
@@ -947,36 +954,36 @@ void draw_dissect(App& app) {
     }
 
     if (!app.dissect_result) {
-        ImGui::TextDisabled("Reads an object as a C++ struct: the vtable, the class name from RTTI, and each field "
-                            "by what it is. Click a pointer's address in the Memory tab, then paste it here.");
+        ImGui::TextDisabled("%s", tr("Reads an object as a C++ struct: the vtable, the class name from RTTI, and each field "
+                                      "by what it is. Click a pointer's address in the Memory tab, then paste it here."));
         return;
     }
 
-    // Live update field values
-    if (app.dissect_live_update && is_attached(app)) {
+    // Live update field values (throttled to ~6-7 Hz so UI stays responsive and low-CPU)
+    if (due_dissect) {
         app.dissect_result->refresh_values(app.session.process(), app.session.process().get_modules());
     }
 
     auto& layout = *app.dissect_result;
     if (!layout.class_name.empty()) {
         ImGui::Text("class %s", layout.class_name.c_str());
-        if (layout.vtable_functions) { ImGui::SameLine(); ImGui::TextDisabled("(vtable: %zu functions)", layout.vtable_functions); }
+        if (layout.vtable_functions) { ImGui::SameLine(); ImGui::TextDisabled("(vtable: %zu %s)", layout.vtable_functions, tr("functions")); }
     } else if (layout.vtable_functions) {
-        ImGui::TextDisabled("vtable with %zu functions (no RTTI name)", layout.vtable_functions);
+        ImGui::TextDisabled("vtable (%zu %s)", layout.vtable_functions, tr("functions"));
     } else {
-        ImGui::TextDisabled("no vtable found at this address");
+        ImGui::TextDisabled("%s", tr("no vtable found at this address"));
     }
 
     const ImGuiTableFlags flags = ImGuiTableFlags_ScrollY | ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersOuter |
                                   ImGuiTableFlags_BordersV | ImGuiTableFlags_Resizable;
     if (!ImGui::BeginTable("dissect", 6, flags, ImVec2(0, ImGui::GetContentRegionAvail().y))) return;
     ImGui::TableSetupScrollFreeze(0, 1);
-    ImGui::TableSetupColumn("Offset", ImGuiTableColumnFlags_WidthFixed, em(4));
-    ImGui::TableSetupColumn("Type", ImGuiTableColumnFlags_WidthFixed, em(5.5f));
-    ImGui::TableSetupColumn("Name", ImGuiTableColumnFlags_WidthFixed, em(7));
-    ImGui::TableSetupColumn("Value", ImGuiTableColumnFlags_WidthFixed, em(8.5f));
-    ImGui::TableSetupColumn("Note", ImGuiTableColumnFlags_WidthStretch, 1.0f);
-    ImGui::TableSetupColumn("Actions", ImGuiTableColumnFlags_WidthFixed, em(9.5f));
+    ImGui::TableSetupColumn(tr("Offset"), ImGuiTableColumnFlags_WidthFixed, em(4));
+    ImGui::TableSetupColumn(tr("Type"), ImGuiTableColumnFlags_WidthFixed, em(5.5f));
+    ImGui::TableSetupColumn(tr("Name"), ImGuiTableColumnFlags_WidthFixed, em(7));
+    ImGui::TableSetupColumn(tr("Value"), ImGuiTableColumnFlags_WidthFixed, em(8.5f));
+    ImGui::TableSetupColumn(tr("Note"), ImGuiTableColumnFlags_WidthStretch, 1.0f);
+    ImGui::TableSetupColumn(tr("Actions"), ImGuiTableColumnFlags_WidthFixed, em(9.5f));
     ImGui::TableHeadersRow();
 
     std::optional<size_t> add_field_index;
@@ -1004,11 +1011,11 @@ void draw_dissect(App& app) {
             }
             change_type_req = {i, next_t};
         }
-        if (ImGui::IsItemHovered()) ImGui::SetTooltip("Click to cycle type (int32 -> float -> int64 -> double -> void* -> int16 -> int8).");
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tr("Click to cycle type (int32 -> float -> int64 -> double -> void* -> int16 -> int8)."));
 
         ImGui::TableNextColumn();
         ImGui::SetNextItemWidth(-FLT_MIN);
-        ImGui::InputTextWithHint("##fname", "name", &f.name);
+        ImGui::InputTextWithHint("##fname", tr("name"), &f.name);
 
         ImGui::TableNextColumn();
         if (f.changed) {
@@ -1036,21 +1043,21 @@ void draw_dissect(App& app) {
                     app.dissect_expanded.insert(f.child_pointer);
                 }
             }
-            if (ImGui::IsItemHovered()) ImGui::SetTooltip("Expand/collapse child struct inline.");
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tr("Expand/collapse child struct inline."));
             ImGui::SameLine();
-            if (ImGui::SmallButton("Inspect ->")) inspect_pointer_target = f.child_pointer;
-            if (ImGui::IsItemHovered()) ImGui::SetTooltip("Dissect child object at %s", utils::format_address(f.child_pointer).c_str());
+            if (ImGui::SmallButton(tr("Inspect ->###dis_child_insp"))) inspect_pointer_target = f.child_pointer;
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s %s", tr("Dissect child object at"), utils::format_address(f.child_pointer).c_str());
             ImGui::SameLine();
         }
-        if (ImGui::SmallButton("+ Table")) add_field_index = i;
-        if (ImGui::IsItemHovered()) ImGui::SetTooltip("Add this field to the active Cheat Table.");
+        if (ImGui::SmallButton(tr("+ Table###dis_add_tbl"))) add_field_index = i;
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tr("Add this field to the active Cheat Table."));
 
         ImGui::PopID();
 
         if (f.child_pointer != 0 && app.dissect_expanded.count(f.child_pointer)) {
             auto it_child = app.dissect_children.find(f.child_pointer);
             if (it_child != app.dissect_children.end()) {
-                if (app.dissect_live_update && is_attached(app)) {
+                if (due_dissect) {
                     it_child->second.refresh_values(app.session.process(), app.session.process().get_modules());
                 }
                 const auto& cl = it_child->second;
@@ -1074,7 +1081,7 @@ void draw_dissect(App& app) {
                     ImGui::TextDisabled("%s", cf.note.c_str());
                     ImGui::TableNextColumn();
                     if (cf.child_pointer != 0) {
-                        if (ImGui::SmallButton("Inspect ->")) inspect_pointer_target = cf.child_pointer;
+                        if (ImGui::SmallButton(tr("Inspect ->###dis_sub_insp"))) inspect_pointer_target = cf.child_pointer;
                     }
                     ImGui::PopID();
                 }
@@ -1114,10 +1121,10 @@ void draw_oscilloscope(App& app) {
     if (app.plot_entry_index < 0) return;
     bool open = true;
     ImGui::SetNextWindowSize(ImVec2(em(26), em(16)), ImGuiCond_FirstUseEver);
-    std::string title = "Live Oscilloscope - Entry #" + std::to_string(app.plot_entry_index) + "###plot_window";
+    std::string title = tr_dyn("Live Oscilloscope - Entry #" + std::to_string(app.plot_entry_index)) + "###plot_window";
     if (ImGui::Begin(title.c_str(), &open)) {
         if (!is_attached(app)) {
-            ImGui::TextDisabled("Target not attached.");
+            ImGui::TextDisabled("%s", tr("Target not attached."));
         } else {
             float cur_val = 0.0f;
             std::string desc;
@@ -1138,10 +1145,12 @@ void draw_oscilloscope(App& app) {
             });
             app.push_plot(cur_val);
 
-            ImGui::Text("Monitoring: %s", desc.empty() ? ("Entry #" + std::to_string(app.plot_entry_index)).c_str() : desc.c_str());
-            ImGui::Text("Current: %.3f", cur_val);
+            ImGui::Text("%s: %s", tr("Monitoring"),
+                        desc.empty() ? tr_dyn("Entry #" + std::to_string(app.plot_entry_index)).c_str()
+                                     : shape_ui_text(desc).c_str());
+            ImGui::Text("%s: %.3f", tr("Current"), cur_val);
             ImGui::SameLine();
-            ImGui::TextDisabled("(Min: %.2f | Max: %.2f)", app.plot_min, app.plot_max);
+            ImGui::TextDisabled("(%s: %.2f | %s: %.2f)", tr("Min"), app.plot_min, tr("Max"), app.plot_max);
 
             std::vector<float> ordered(app.plot_count);
             for (size_t i = 0; i < app.plot_count; ++i) {

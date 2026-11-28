@@ -149,6 +149,12 @@ struct SdkClassDef {
     std::vector<StructField> fields;
 };
 
+struct GodotNodeInfo {
+    uintptr_t address{0};
+    std::string class_name;
+    std::string details;
+};
+
 struct UnrealCalibrationResult {
     bool ok{false};
     UnrealOffsets offsets;
@@ -248,10 +254,23 @@ public:
         const std::vector<SdkClassDef>& classes,
         const std::string& header_title = "NCE v3.0 Generated SDK");
 
-    /// Converts parsed Unity IL2CPP metadata types into a C++ `SDK.hpp` header.
+    /// Converts parsed Unity IL2CPP metadata types into a C++ `SDK.hpp` header, merging live IL2CPP offsets when available.
     static std::string generate_sdk_header_from_unity(
         const UnityMetadataReport& meta,
-        size_t max_classes = 256);
+        size_t max_classes = 256,
+        const std::vector<StructLayout>& live_classes = {});
+
+    /// Scans live process memory for Il2CppClass* records to recover real runtime field offsets.
+    static std::vector<StructLayout> scan_il2cpp_classes_memory(
+        hal::IProcess& proc,
+        const std::string& filter = "",
+        size_t max_classes = 64,
+        const Il2CppClassOffsets& offsets = {});
+
+    /// Scans Godot runtime data/heaps for registered ClassDB / Node type descriptors.
+    static std::vector<GodotNodeInfo> scan_godot_objects(
+        hal::IProcess& proc,
+        size_t max_nodes = 128);
 
     /// Generates an importable Cheat Engine `.CT` XML table from reflected SDK classes.
     static std::string generate_sdk_cheat_table_xml(

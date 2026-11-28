@@ -17,6 +17,7 @@
 #include "utils/updater.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <cctype>
 #include <chrono>
 #include <cmath>
@@ -35,10 +36,16 @@
 #include <set>
 #include <string>
 #include <thread>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
+#include "process_icons.hpp"
+#include "i18n.hpp"
+
 namespace nce::gui {
+
+extern ImFont* g_mono_font;
 
 // Global hotkeys for smart track, so the user can answer without leaving the game.
 enum HotkeyAction { HOTKEY_READY = 1, HOTKEY_DOWN, HOTKEY_UP, HOTKEY_CHANGED };
@@ -67,6 +74,7 @@ using ApplyResult = std::function<void()>;
 
 enum class Tab {
     Keep,
+    Features,
     PointerScanner,
     Memory,
     MemoryMap,
@@ -227,6 +235,13 @@ struct App {
     float cfg_pan_x = 0.0f;
     float cfg_pan_y = 0.0f;
     bool radar_plot_actors = true;
+    bool radar_show_trail = true;
+    bool radar_show_waypoints = true;
+    bool radar_show_distances = true;
+    bool radar_auto_refresh_actors = false;
+    std::chrono::steady_clock::time_point next_radar_actor_refresh{};
+    bool disasm_follow_rip = false;
+    std::chrono::steady_clock::time_point next_dissect_refresh{};
     bool cmd_palette_open = false;
     std::string cmd_palette_filter;
     std::string ptr_map_path = "pointers.ncem";
@@ -320,6 +335,7 @@ struct App {
     std::string sdk_preview;
 
     bool workspace_dark_theme = true;
+    bool workspace_arabic = true;
     float workspace_font_scale = 1.0f;
     float dpi_scale = 1.0f;
 
@@ -327,6 +343,17 @@ struct App {
     bool updater_checked = false;
     std::string updater_status;
     utils::UpdateInfo updater_info;
+
+    bool auto_learn_noise = false;
+    std::atomic<bool> noise_stop{false};
+    bool noise_learning = false;
+
+    struct CachedRowValues {
+        std::chrono::steady_clock::time_point refreshed_at{};
+        std::unordered_map<uintptr_t, std::string> result_live;
+        std::vector<std::string> table_live;
+    };
+    CachedRowValues value_cache;
 };
 
 // Common helpers (app_common.cpp)
@@ -364,9 +391,15 @@ std::filesystem::path workspace_config_path();
 void apply_workspace_theme(const App& app);
 void load_workspace_config(App& app);
 void save_workspace_config(const App& app);
+void invalidate_value_cache(App& app);
+void push_primary_button();
+void pop_primary_button();
+void push_danger_button();
+void pop_danger_button();
 
 // Tab & main view drawers (gui/src/tabs/*.cpp)
 void draw_process_bar(App& app);
+void draw_features(App& app);
 void draw_scan_controls(App& app);
 void draw_tracking(App& app);
 void draw_results(App& app);

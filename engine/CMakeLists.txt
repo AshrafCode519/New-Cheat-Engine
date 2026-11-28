@@ -38,6 +38,7 @@ add_library(engine STATIC
     src/view/memory_diff.cpp
     src/view/engine_inspector.cpp
     src/debugger/pe_analyzer.cpp
+    src/debugger/pe_dumper.cpp
     src/debugger/elf_analyzer.cpp
     src/debugger/ultimap.cpp
     src/debugger/condition_eval.cpp

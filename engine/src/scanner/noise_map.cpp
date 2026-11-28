@@ -36,6 +36,7 @@ void NoiseMap::begin(const hal::IProcess& process, const Options& options) {
     clear();
     m_options = options;
     for (const auto& region : process.query_regions(options.region_filter)) {
+        if (!region.is_writable) continue;
         for (size_t offset = 0; offset < region.size; offset += BLOCK_SIZE) {
             Block block;
             block.base = region.base_address + offset;
@@ -50,7 +51,7 @@ void NoiseMap::begin(const hal::IProcess& process, const Options& options) {
 void NoiseMap::sample(const hal::IProcess& process) {
     const bool first = (m_samples == 0);
 
-    detail::parallel_for(m_blocks.size(), detail::default_thread_count(),
+    detail::parallel_for(m_blocks.size(), detail::background_thread_count(),
         [] { return std::vector<uint8_t>(BLOCK_SIZE); },
         [&](std::vector<uint8_t>& buffer, size_t i) {
             Block& block = m_blocks[i];
@@ -65,7 +66,8 @@ void NoiseMap::sample(const hal::IProcess& process) {
                 if (!first && (block.state[s] & 0x0F) != hash && count < MAX_COUNT) ++count;
                 block.state[s] = static_cast<uint8_t>((count << 4) | hash);
             }
-        });
+        },
+        /*low_priority=*/true);
 
     ++m_samples;
 }
@@ -113,10 +115,20 @@ void NoiseMap::finish() {
 
 void NoiseMap::learn(const hal::IProcess& process, const Options& options, const std::atomic<bool>* stop,
                      const std::function<void(size_t, size_t)>& progress) {
+    const auto started = std::chrono::steady_clock::now();
     begin(process, options);
     if (progress) progress(m_samples, options.samples);
 
     while (m_samples < options.samples) {
+        if (stop && *stop) {
+            finish();
+            return;
+        }
+        if (options.max_duration.count() > 0 && m_samples >= 4 &&
+            std::chrono::steady_clock::now() - started >= options.max_duration) {
+            finish();
+            return;
+        }
         // Wait in small steps so `stop` is noticed quickly
         const auto wake = std::chrono::steady_clock::now() + options.interval;
         while (std::chrono::steady_clock::now() < wake) {
@@ -124,7 +136,12 @@ void NoiseMap::learn(const hal::IProcess& process, const Options& options, const
                 finish();
                 return;
             }
-            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            if (options.max_duration.count() > 0 && m_samples >= 4 &&
+                std::chrono::steady_clock::now() - started >= options.max_duration) {
+                finish();
+                return;
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(15));
         }
         sample(process);
         if (progress) progress(m_samples, options.samples);

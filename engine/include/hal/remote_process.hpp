@@ -80,6 +80,7 @@ public:
     bool remote_dbg_remove_bp(uintptr_t address);
     bool remote_dbg_action(uint8_t action); // 0=resume,1=pause,2=step_into,3=step_over,4=step_out
     bool remote_dbg_state(RemoteDebugState& out_state) const;
+    bool remote_inject_dll(const std::string& remote_path, std::string& out_error);
 
     // IProcess overrides
     bool attach(uint32_t pid) override;

@@ -58,7 +58,7 @@ public:
     static bool is_pe_magic(const hal::IProcess& proc, uintptr_t module_base);
 
     // Analyze PE headers and exports/imports of a module in the target process
-    static std::optional<PEInfo> analyze(hal::IProcess& proc, uintptr_t module_base);
+    static std::optional<PEInfo> analyze(const hal::IProcess& proc, uintptr_t module_base);
 
     // Analyze PE headers from a memory buffer
     static std::optional<PEInfo> analyze_bytes(const std::vector<uint8_t>& pe_bytes, uintptr_t base_va = 0);

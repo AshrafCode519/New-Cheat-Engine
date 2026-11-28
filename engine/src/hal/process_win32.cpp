@@ -346,7 +346,16 @@ std::vector<ProcessInfo> IProcess::list_processes() {
             }
 
             if (info.pid != 0) {
-                list.push_back(info);
+                HANDLE hProc = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, info.pid);
+                if (hProc) {
+                    wchar_t img[MAX_PATH * 2]{};
+                    DWORD len = static_cast<DWORD>(std::size(img));
+                    if (QueryFullProcessImageNameW(hProc, 0, img, &len)) {
+                        info.exe_path = to_utf8(img);
+                    }
+                    CloseHandle(hProc);
+                }
+                list.push_back(std::move(info));
             }
         } while (Process32NextW(snap, &pe));
     }

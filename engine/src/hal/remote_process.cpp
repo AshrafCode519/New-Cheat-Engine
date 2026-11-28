@@ -64,6 +64,7 @@ enum ProtoCmd : uint16_t {
     CMD_DBG_REMOVE_BP = 29,
     CMD_DBG_CONTINUE = 30,
     CMD_DBG_STATE = 31,
+    CMD_INJECT_DLL = 33,
 };
 
 #ifdef _WIN32
@@ -1047,6 +1048,25 @@ bool RemoteProcess::remote_dbg_state(RemoteDebugState& out_state) const {
     return r.ok;
 }
 
+bool RemoteProcess::remote_inject_dll(const std::string& remote_path, std::string& out_error) {
+    out_error.clear();
+    if (!m_attached) {
+        out_error = "Not attached";
+        return false;
+    }
+    ByteWriter w;
+    w.str(remote_path);
+    std::vector<uint8_t> resp;
+    if (!rpc(CMD_INJECT_DLL, w.buf, resp)) {
+        out_error = last_error();
+        return false;
+    }
+    ByteReader r{resp.data(), resp.size()};
+    const bool ok = (r.u8() != 0);
+    out_error = r.str();
+    return ok && r.ok;
+}
+
 // ---- RemoteServer ---------------------------------------------------------------------------------
 
 RemoteServer::RemoteServer(ProcessFactory factory, ProcessListFn list_fn)
@@ -1499,6 +1519,15 @@ void RemoteServer::handle_client(uintptr_t client_sock, std::shared_ptr<std::ato
                     resp.u64(static_cast<uint64_t>(bp.hit_count));
                     resp.str(bp.note);
                 }
+                break;
+            }
+            case CMD_INJECT_DLL: {
+                const std::string path = r.str();
+                std::string err;
+                const bool ok = r.ok && proc && proc->is_attached() && !path.empty() &&
+                                ProcessInjector::inject_dll(proc->get_pid(), path, err);
+                resp.u8(ok ? 1 : 0);
+                resp.str(err);
                 break;
             }
             default:
